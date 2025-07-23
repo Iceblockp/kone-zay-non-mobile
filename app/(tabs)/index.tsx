@@ -6,33 +6,20 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Dimensions,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import {
   TrendingUp,
   Package,
-  Users,
   ChartBar as BarChart3,
   ArrowRight,
   Plus,
-  MapPin,
 } from 'lucide-react-native';
-import {
-  useStatistics,
-  useBaseProducts,
-  usePriceReports,
-} from '@/hooks/useApi';
+import { useStatistics } from '@/hooks/useApi';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { CategoryBadge } from '@/components/ui/CategoryBadge';
-import { SearchBar } from '@/components/ui/SearchBar';
-
-const { width } = Dimensions.get('window');
 
 export default function HomeScreen() {
-  const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const {
@@ -40,30 +27,14 @@ export default function HomeScreen() {
     isLoading: isStatsLoading,
     refetch: refetchStats,
   } = useStatistics();
-  const {
-    data: baseProductsData,
-    isLoading: isProductsLoading,
-    fetchNextPage: fetchNextProducts,
-    hasNextPage: hasNextProducts,
-    refetch: refetchProducts,
-  } = useBaseProducts({ search: searchQuery });
-
-  const {
-    data: recentReportsData,
-    isLoading: isReportsLoading,
-    refetch: refetchReports,
-  } = usePriceReports({});
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetchStats(), refetchProducts(), refetchReports()]);
+    await refetchStats();
     setRefreshing(false);
   };
 
-  const recentProducts = baseProductsData?.pages?.[0]?.data?.slice(0, 5) || [];
-  const recentReports = recentReportsData?.pages?.[0]?.data?.slice(0, 10) || [];
-
-  if (isStatsLoading && isProductsLoading && isReportsLoading) {
+  if (isStatsLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
@@ -90,14 +61,6 @@ export default function HomeScreen() {
             လူထု စျေးနှုန်း အချက်အလက်များ
           </Text>
         </View>
-
-        {/* Search Bar */}
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="ကုန်ပစ္စည်း ရှာဖွေရန်..."
-          onClear={() => setSearchQuery('')}
-        />
 
         {/* Statistics Cards */}
         <View style={styles.statsContainer}>
@@ -143,111 +106,12 @@ export default function HomeScreen() {
 
             <TouchableOpacity
               style={[styles.actionCard, styles.actionCardSecondary]}
-              onPress={() => router.push('/reports')}
+              onPress={() => router.push('/add-product')}
             >
-              <TrendingUp size={20} color="#FFFFFF" />
-              <Text style={styles.actionText}>စျေးနှုန်းများ ကြည့်ရှုရန်</Text>
+              <Plus size={20} color="#FFFFFF" />
+              <Text style={styles.actionText}>ကုန်ပစ္စည်း အသစ် ထည့်ရန်</Text>
               <ArrowRight size={16} color="#FFFFFF" />
             </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Recent Products */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>လတ်တလော ကုန်ပစ္စည်းများ</Text>
-            <TouchableOpacity onPress={() => router.push('/products')}>
-              <Text style={styles.seeAllText}>အားလုံး ကြည့်ရှုရန်</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {recentProducts.map((product, index) => (
-              <TouchableOpacity
-                key={product.id}
-                style={styles.productCard}
-                onPress={() => router.push(`/base-product/${product.id}`)}
-              >
-                <View style={styles.productContent}>
-                  {product.imageUrl && (
-                    <View style={styles.productImageContainer}>
-                      <Image
-                        source={{ uri: product.imageUrl }}
-                        style={styles.productImage}
-                        resizeMode="cover"
-                      />
-                    </View>
-                  )}
-
-                  <View
-                    style={[
-                      styles.productInfo,
-                      !product.imageUrl && styles.productInfoFull,
-                    ]}
-                  >
-                    <View style={styles.productHeader}>
-                      <Text style={styles.productName} numberOfLines={2}>
-                        {product.name}
-                      </Text>
-                      <CategoryBadge category={product.category} size="sm" />
-                    </View>
-                    <Text style={styles.productVariants}>
-                      {product.variants?.length || 0} အမျိုးအစား
-                    </Text>
-                    <Text style={styles.productCreator}>
-                      ဖန်တီးသူ: {product.createdBy}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Recent Price Reports */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
-              လတ်တလော စျေးနှုန်း သတင်းများ
-            </Text>
-            <TouchableOpacity onPress={() => router.push('/reports')}>
-              <Text style={styles.seeAllText}>အားလုံး ကြည့်ရှုရန်</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.reportsContainer}>
-            {recentReports.slice(0, 5).map((report) => (
-              <TouchableOpacity
-                key={report.id}
-                style={styles.reportCard}
-                onPress={() => router.push(`/variant/${report.variantId}`)}
-              >
-                <View style={styles.reportHeader}>
-                  <Text style={styles.reportPrice}>
-                    {report.price.toLocaleString()} ကျပ်
-                  </Text>
-                  <Text style={styles.reportDate}>
-                    {new Date(report.reportedAt).toLocaleDateString()}
-                  </Text>
-                </View>
-
-                <View style={styles.reportDetails}>
-                  <View style={styles.reportDetailRow}>
-                    <MapPin size={12} color="#6B7280" />
-                    <Text style={styles.reportDetailText} numberOfLines={1}>
-                      {report.location}
-                    </Text>
-                  </View>
-
-                  <View style={styles.reportDetailRow}>
-                    <Users size={12} color="#6B7280" />
-                    <Text style={styles.reportDetailText} numberOfLines={1}>
-                      {report.reportedBy}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
           </View>
         </View>
 
@@ -330,22 +194,10 @@ const styles = StyleSheet.create({
   section: {
     paddingVertical: 16,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 16,
-  },
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
     color: '#111827',
-  },
-  seeAllText: {
-    fontSize: 14,
-    color: '#DC2626',
-    fontWeight: '600',
   },
   quickActions: {
     paddingHorizontal: 16,
@@ -369,101 +221,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
-  },
-  productCard: {
-    width: width * 0.7,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginLeft: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  productContent: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  productImageContainer: {
-    width: 60,
-    height: 60,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  productImage: {
-    width: '100%',
-    height: '100%',
-  },
-  productInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  productInfoFull: {
-    flex: 1,
-  },
-  productHeader: {
-    marginBottom: 12,
-  },
-  productName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#111827',
-    marginBottom: 8,
-  },
-  productVariants: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginBottom: 4,
-  },
-  productCreator: {
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
-  reportsContainer: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  reportCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  reportHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  reportPrice: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#DC2626',
-  },
-  reportDate: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  reportDetails: {
-    gap: 4,
-  },
-  reportDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  reportDetailText: {
-    fontSize: 13,
-    color: '#6B7280',
-    flex: 1,
   },
   bottomPadding: {
     height: 20,
