@@ -6,6 +6,7 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -18,7 +19,9 @@ import type { BaseProduct } from '@/types/api';
 
 export default function ProductsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
+  const [selectedCategory, setSelectedCategory] = useState<
+    string | undefined
+  >();
 
   const {
     data,
@@ -30,7 +33,7 @@ export default function ProductsScreen() {
     isRefetching,
   } = useBaseProducts({ search: searchQuery, category: selectedCategory });
 
-  const allProducts = data?.pages.flatMap(page => page.data) || [];
+  const allProducts = data?.pages.flatMap((page) => page.data) || [];
 
   const categories = [
     'ဆန်နှင့် ကောက်ပဲသီးနှံများ',
@@ -60,23 +63,39 @@ export default function ProductsScreen() {
       style={styles.productCard}
       onPress={() => router.push(`/base-product/${item.id}`)}
     >
-      <View style={styles.productHeader}>
-        <Text style={styles.productName} numberOfLines={2}>
-          {item.name}
-        </Text>
-        <CategoryBadge category={item.category} />
-      </View>
-      
-      <View style={styles.productDetails}>
-        <Text style={styles.productVariants}>
-          {item.variants?.length || 0} အမျိုးအစား
-        </Text>
-        <Text style={styles.productCreator}>
-          ဖန်တီးသူ: {item.createdBy}
-        </Text>
-        <Text style={styles.productDate}>
-          {new Date(item.createdAt).toLocaleDateString()}
-        </Text>
+      <View style={styles.productContent}>
+        {item.imageUrl && (
+          <View style={styles.productImageContainer}>
+            <Image
+              source={{ uri: item.imageUrl }}
+              style={styles.productImage}
+              resizeMode="cover"
+            />
+          </View>
+        )}
+
+        <View
+          style={[styles.productInfo, !item.imageUrl && styles.productInfoFull]}
+        >
+          <View style={styles.productHeader}>
+            <Text style={styles.productName} numberOfLines={2}>
+              {item.name}
+            </Text>
+            <CategoryBadge category={item.category} />
+          </View>
+
+          <View style={styles.productDetails}>
+            <Text style={styles.productVariants}>
+              {item.variants?.length || 0} အမျိုးအစား
+            </Text>
+            <Text style={styles.productCreator}>
+              ဖန်တီးသူ: {item.createdBy}
+            </Text>
+            <Text style={styles.productDate}>
+              {new Date(item.createdAt).toLocaleDateString()}
+            </Text>
+          </View>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -87,7 +106,9 @@ export default function ProductsScreen() {
         styles.categoryFilter,
         selectedCategory === item && styles.categoryFilterActive,
       ]}
-      onPress={() => setSelectedCategory(selectedCategory === item ? undefined : item)}
+      onPress={() =>
+        setSelectedCategory(selectedCategory === item ? undefined : item)
+      }
     >
       <Text
         style={[
@@ -258,6 +279,29 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  productContent: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  productImageContainer: {
+    width: 80,
+    height: 80,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+  },
+  productInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  productInfoFull: {
+    flex: 1,
   },
   productHeader: {
     marginBottom: 12,

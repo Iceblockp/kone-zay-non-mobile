@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Dimensions,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -167,18 +168,37 @@ export default function HomeScreen() {
                 style={styles.productCard}
                 onPress={() => router.push(`/base-product/${product.id}`)}
               >
-                <View style={styles.productHeader}>
-                  <Text style={styles.productName} numberOfLines={2}>
-                    {product.name}
-                  </Text>
-                  <CategoryBadge category={product.category} size="sm" />
+                <View style={styles.productContent}>
+                  {product.imageUrl && (
+                    <View style={styles.productImageContainer}>
+                      <Image
+                        source={{ uri: product.imageUrl }}
+                        style={styles.productImage}
+                        resizeMode="cover"
+                      />
+                    </View>
+                  )}
+
+                  <View
+                    style={[
+                      styles.productInfo,
+                      !product.imageUrl && styles.productInfoFull,
+                    ]}
+                  >
+                    <View style={styles.productHeader}>
+                      <Text style={styles.productName} numberOfLines={2}>
+                        {product.name}
+                      </Text>
+                      <CategoryBadge category={product.category} size="sm" />
+                    </View>
+                    <Text style={styles.productVariants}>
+                      {product.variants?.length || 0} အမျိုးအစား
+                    </Text>
+                    <Text style={styles.productCreator}>
+                      ဖန်တီးသူ: {product.createdBy}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.productVariants}>
-                  {product.variants?.length || 0} အမျိုးအစား
-                </Text>
-                <Text style={styles.productCreator}>
-                  ဖန်တီးသူ: {product.createdBy}
-                </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -361,6 +381,29 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  productContent: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  productImageContainer: {
+    width: 60,
+    height: 60,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+  },
+  productInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  productInfoFull: {
+    flex: 1,
   },
   productHeader: {
     marginBottom: 12,
