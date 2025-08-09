@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, Package, Ruler, Hash, User, FileText, Plus } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  Package,
+  Ruler,
+  Hash,
+  User,
+  FileText,
+  Plus,
+  Scan,
+} from 'lucide-react-native';
 import { useBaseProduct, useCreateVariant } from '@/hooks/useApi';
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CategoryBadge } from '@/components/ui/CategoryBadge';
+import { BarcodeScanner } from '@/components/ui/BarcodeScanner';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const commonUnits = [
@@ -47,6 +58,7 @@ export default function AddVariantScreen() {
 
   const { data: baseProduct, isLoading } = useBaseProduct(baseProductId!);
   const createVariantMutation = useCreateVariant();
+  const { isScanning, startScanning, stopScanning } = useBarcodeScanner();
 
   useEffect(() => {
     loadUserData();
@@ -56,12 +68,24 @@ export default function AddVariantScreen() {
     try {
       const savedUserName = await AsyncStorage.getItem('userName');
       if (savedUserName) {
-        setFormData(prev => ({ ...prev, createdBy: savedUserName }));
+        setFormData((prev) => ({ ...prev, createdBy: savedUserName }));
       }
     } catch (error) {
       console.error('Error loading user data:', error);
     }
   };
+
+  const handleBarcodeScanned = useCallback((barcode: string) => {
+    setFormData((prev) => ({ ...prev, barcode }));
+  }, []);
+
+  const handleScanBarcode = useCallback(async () => {
+    const success = await startScanning();
+    if (!success) {
+      // Permission denied or error occurred
+      return;
+    }
+  }, [startScanning]);
 
   const handleSubmit = async () => {
     // Validation
@@ -70,7 +94,9 @@ export default function AddVariantScreen() {
       return;
     }
 
-    const sizeValue = formData.sizeValue ? parseFloat(formData.sizeValue) : undefined;
+    const sizeValue = formData.sizeValue
+      ? parseFloat(formData.sizeValue)
+      : undefined;
     if (formData.sizeValue && (isNaN(sizeValue!) || sizeValue! <= 0)) {
       Alert.alert('အမှား', 'ကျေးဇူးပြု၍ မှန်ကန်သော အရွယ်အစား ရိုက်ထည့်ပါ');
       return;
@@ -90,16 +116,12 @@ export default function AddVariantScreen() {
         createdBy: formData.createdBy.trim(),
       });
 
-      Alert.alert(
-        'အောင်မြင်သည်', 
-        'အမျိုးအစား ဖန်တီးပြီးပါပြီ',
-        [
-          {
-            text: 'ကောင်းပြီ',
-            onPress: () => router.push(`/variant/${newVariant.id}`),
-          },
-        ]
-      );
+      Alert.alert('အောင်မြင်သည်', 'အမျိုးအစား ဖန်တီးပြီးပါပြီ', [
+        {
+          text: 'ကောင်းပြီ',
+          onPress: () => router.push(`/variant/${newVariant.id}`),
+        },
+      ]);
     } catch (error) {
       console.error('Error creating variant:', error);
       Alert.alert(
@@ -140,22 +162,20 @@ export default function AddVariantScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-        >
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <ArrowLeft size={24} color="#FFFFFF" />
         </TouchableOpacity>
-        
+
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>အမျိုးအစား အသစ်ထည့်ရန်</Text>
-          <Text style={styles.headerSubtitle}>
-            {baseProduct.name} အတွက်
-          </Text>
+          <Text style={styles.headerSubtitle}>{baseProduct.name} အတွက်</Text>
         </View>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Base Product Info */}
         <View style={styles.productInfo}>
           <Text style={styles.productName}>{baseProduct.name}</Text>
@@ -180,7 +200,9 @@ export default function AddVariantScreen() {
             <TextInput
               style={styles.textInput}
               value={formData.variantName}
-              onChangeText={(text) => setFormData({ ...formData, variantName: text })}
+              onChangeText={(text) =>
+                setFormData({ ...formData, variantName: text })
+              }
               placeholder="ဥပမာ - ပေါက်ဆန် ၁ ကီလို၊ ကြက်သား ရင်ပတ်"
               placeholderTextColor="#9CA3AF"
             />
@@ -198,19 +220,21 @@ export default function AddVariantScreen() {
             <TouchableOpacity
               style={[
                 styles.unitButton,
-                formData.unit && { borderColor: '#059669' }
+                formData.unit && { borderColor: '#059669' },
               ]}
               onPress={() => setShowUnitPicker(!showUnitPicker)}
             >
-              <Text style={[
-                styles.unitButtonText,
-                formData.unit && { color: '#059669' }
-              ]}>
+              <Text
+                style={[
+                  styles.unitButtonText,
+                  formData.unit && { color: '#059669' },
+                ]}
+              >
                 {formData.unit || 'ယူနစ် ရွေးချယ်ပါ'}
               </Text>
               <Ruler size={16} color={formData.unit ? '#059669' : '#9CA3AF'} />
             </TouchableOpacity>
-            
+
             {showUnitPicker && (
               <View style={styles.unitPicker}>
                 <ScrollView style={styles.unitList} nestedScrollEnabled>
@@ -219,17 +243,19 @@ export default function AddVariantScreen() {
                       key={unit}
                       style={[
                         styles.unitItem,
-                        formData.unit === unit && styles.unitItemSelected
+                        formData.unit === unit && styles.unitItemSelected,
                       ]}
                       onPress={() => {
                         setFormData({ ...formData, unit });
                         setShowUnitPicker(false);
                       }}
                     >
-                      <Text style={[
-                        styles.unitItemText,
-                        formData.unit === unit && styles.unitItemTextSelected
-                      ]}>
+                      <Text
+                        style={[
+                          styles.unitItemText,
+                          formData.unit === unit && styles.unitItemTextSelected,
+                        ]}
+                      >
                         {unit}
                       </Text>
                     </TouchableOpacity>
@@ -251,7 +277,9 @@ export default function AddVariantScreen() {
             <TextInput
               style={styles.textInput}
               value={formData.sizeValue}
-              onChangeText={(text) => setFormData({ ...formData, sizeValue: text })}
+              onChangeText={(text) =>
+                setFormData({ ...formData, sizeValue: text })
+              }
               placeholder="ဥပမာ - 1, 2.5, 500"
               placeholderTextColor="#9CA3AF"
               keyboardType="numeric"
@@ -267,16 +295,27 @@ export default function AddVariantScreen() {
               <Hash size={20} color="#7C3AED" />
               <Text style={styles.labelText}>ဘားကုဒ် (ရွေးချယ်ခွင့်ရှိ)</Text>
             </View>
-            <TextInput
-              style={styles.textInput}
-              value={formData.barcode}
-              onChangeText={(text) => setFormData({ ...formData, barcode: text })}
-              placeholder="ဥပမာ - 1234567890123"
-              placeholderTextColor="#9CA3AF"
-              keyboardType="numeric"
-            />
+            <View style={styles.barcodeInputContainer}>
+              <TextInput
+                style={styles.barcodeInput}
+                value={formData.barcode}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, barcode: text })
+                }
+                placeholder="ဥပမာ - 1234567890123"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+              />
+              <TouchableOpacity
+                style={styles.scanButton}
+                onPress={handleScanBarcode}
+              >
+                <Scan size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
             <Text style={styles.helpText}>
-              ကုန်ပစ္စည်း၏ ဘားကုဒ် နံပါတ် (ရှိပါက)
+              ကုန်ပစ္စည်း၏ ဘားကုဒ် နံပါတ် (ရှိပါက) - စကင်န် ခလုတ်ဖြင့် လွယ်ကူစွာ
+              ထည့်နိုင်သည်
             </Text>
           </View>
 
@@ -289,7 +328,9 @@ export default function AddVariantScreen() {
             <TextInput
               style={styles.textInput}
               value={formData.createdBy}
-              onChangeText={(text) => setFormData({ ...formData, createdBy: text })}
+              onChangeText={(text) =>
+                setFormData({ ...formData, createdBy: text })
+              }
               placeholder="သင့်အမည် ရိုက်ထည့်ပါ"
               placeholderTextColor="#9CA3AF"
             />
@@ -310,7 +351,9 @@ export default function AddVariantScreen() {
               <Plus size={20} color="#FFFFFF" />
             )}
             <Text style={styles.submitButtonText}>
-              {createVariantMutation.isPending ? 'ဖန်တီးနေသည်...' : 'အမျိုးအစား ဖန်တီးရန်'}
+              {createVariantMutation.isPending
+                ? 'ဖန်တီးနေသည်...'
+                : 'အမျိုးအစား ဖန်တီးရန်'}
             </Text>
           </TouchableOpacity>
 
@@ -321,6 +364,14 @@ export default function AddVariantScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
+
+      {/* Barcode Scanner Modal */}
+      <BarcodeScanner
+        visible={isScanning}
+        onClose={stopScanning}
+        onBarcodeScanned={handleBarcodeScanned}
+        title="ဘားကုဒ် စကင်န် လုပ်ရန်"
+      />
     </SafeAreaView>
   );
 }
@@ -451,6 +502,34 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#111827',
     backgroundColor: '#FFFFFF',
+  },
+  barcodeInputContainer: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  barcodeInput: {
+    flex: 1,
+    borderWidth: 2,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    fontSize: 16,
+    color: '#111827',
+    backgroundColor: '#FFFFFF',
+  },
+  scanButton: {
+    width: 48,
+    height: 48,
+    backgroundColor: '#7C3AED',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   unitButton: {
     flexDirection: 'row',

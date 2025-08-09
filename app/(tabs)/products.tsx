@@ -10,18 +10,27 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Package, Plus } from 'lucide-react-native';
+import { Package, Plus, Scan, ArrowRight } from 'lucide-react-native';
 import { useBaseProducts } from '@/hooks/useApi';
+import { useDebounce } from '@/hooks/useDebounce';
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CategoryBadge } from '@/components/ui/CategoryBadge';
 import { SearchBar } from '@/components/ui/SearchBar';
 import type { BaseProduct } from '@/types/api';
+import { BarcodeScanner } from '@/components/ui/BarcodeScanner';
 
 export default function ProductsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<
     string | undefined
   >();
+
+  // Debounce search query for better performance
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
+
+  // Barcode scanner hook
+  const { isScanning, startScanning, stopScanning } = useBarcodeScanner();
 
   const {
     data,
@@ -31,7 +40,10 @@ export default function ProductsScreen() {
     isFetchingNextPage,
     refetch,
     isRefetching,
-  } = useBaseProducts({ search: searchQuery, category: selectedCategory });
+  } = useBaseProducts({
+    search: debouncedSearchQuery,
+    category: selectedCategory,
+  });
 
   const allProducts = data?.pages.flatMap((page) => page.data) || [];
 
@@ -58,25 +70,41 @@ export default function ProductsScreen() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  const handleBarcodeScanned = useCallback((barcode: string) => {
+    setSearchQuery(barcode);
+  }, []);
+
+  const handleScanBarcode = useCallback(async () => {
+    const success = await startScanning();
+    if (!success) {
+      // Permission denied or error occurred
+      return;
+    }
+  }, [startScanning]);
+
   const renderProduct = ({ item }: { item: BaseProduct }) => (
     <TouchableOpacity
       style={styles.productCard}
       onPress={() => router.push(`/base-product/${item.id}`)}
+      activeOpacity={0.7}
     >
       <View style={styles.productContent}>
-        {item.imageUrl && (
+        {item.imageUrl ? (
           <View style={styles.productImageContainer}>
             <Image
               source={{ uri: item.imageUrl }}
               style={styles.productImage}
               resizeMode="cover"
             />
+            <View style={styles.imageOverlay} />
+          </View>
+        ) : (
+          <View style={styles.productImagePlaceholder}>
+            <Package size={32} color="#9CA3AF" />
           </View>
         )}
 
-        <View
-          style={[styles.productInfo, !item.imageUrl && styles.productInfoFull]}
-        >
+        <View style={styles.productInfo}>
           <View style={styles.productHeader}>
             <Text style={styles.productName} numberOfLines={2}>
               {item.name}
@@ -84,17 +112,27 @@ export default function ProductsScreen() {
             <CategoryBadge category={item.category} />
           </View>
 
-          <View style={styles.productDetails}>
-            <Text style={styles.productVariants}>
-              {item.variants?.length || 0} အမျိုးအစား
-            </Text>
-            <Text style={styles.productCreator}>
-              ဖန်တီးသူ: {item.createdBy}
-            </Text>
+          <View style={styles.productStats}>
+            <View style={styles.statItem}>
+              <View style={styles.statIcon}>
+                <Package size={14} color="#059669" />
+              </View>
+              <Text style={styles.statText}>
+                {item.variants?.length || 0} အမျိုးအစား
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.productMeta}>
+            <Text style={styles.productCreator}>{item.createdBy}</Text>
             <Text style={styles.productDate}>
-              {new Date(item.createdAt).toLocaleDateString()}
+              {new Date(item.createdAt).toLocaleDateString('my-MM')}
             </Text>
           </View>
+        </View>
+
+        <View style={styles.productArrow}>
+          <ArrowRight size={16} color="#9CA3AF" />
         </View>
       </View>
     </TouchableOpacity>
@@ -109,7 +147,11 @@ export default function ProductsScreen() {
       onPress={() =>
         setSelectedCategory(selectedCategory === item ? undefined : item)
       }
+      activeOpacity={0.7}
     >
+      {selectedCategory === item && (
+        <View style={styles.categoryFilterIndicator} />
+      )}
       <Text
         style={[
           styles.categoryFilterText,
@@ -118,6 +160,11 @@ export default function ProductsScreen() {
       >
         {item}
       </Text>
+      {selectedCategory === item && (
+        <View style={styles.categoryFilterCheck}>
+          <Package size={12} color="#FFFFFF" />
+        </View>
+      )}
     </TouchableOpacity>
   );
 
@@ -151,12 +198,30 @@ export default function ProductsScreen() {
         </Text>
       </View>
 
-      <SearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        placeholder="ကုန်ပစ္စည်း အမည်ဖြင့် ရှာဖွေရန်..."
-        onClear={() => setSearchQuery('')}
-      />
+      <View style={styles.searchContainer}>
+        <View style={styles.searchBarWrapper}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="ကုန်ပစ္စည်း အမည် သို့မဟုတ် ဘားကုဒ်ဖြင့် ရှာဖွေရန်..."
+            onClear={() => setSearchQuery('')}
+          />
+          {debouncedSearchQuery !== searchQuery && searchQuery.length > 0 && (
+            <View style={styles.searchingIndicator}>
+              <LoadingSpinner size="sm" />
+              <Text style={styles.searchingText}>ရှာဖွေနေသည်...</Text>
+            </View>
+          )}
+        </View>
+        <TouchableOpacity
+          style={[styles.scanButton, isScanning && styles.scanButtonActive]}
+          onPress={handleScanBarcode}
+          disabled={isScanning}
+        >
+          <Scan size={20} color="#FFFFFF" />
+          {!isScanning && <View style={styles.scanButtonPulse} />}
+        </TouchableOpacity>
+      </View>
 
       {/* Category Filters */}
       <View style={styles.categoryContainer}>
@@ -200,6 +265,14 @@ export default function ProductsScreen() {
       >
         <Plus size={24} color="#FFFFFF" />
       </TouchableOpacity>
+
+      {/* Barcode Scanner Modal */}
+      <BarcodeScanner
+        visible={isScanning}
+        onClose={stopScanning}
+        onBarcodeScanned={handleBarcodeScanned}
+        title="ကုန်ပစ္စည်း ရှာဖွေရန် ဘားကုဒ် စကင်န်"
+      />
     </SafeAreaView>
   );
 }
@@ -236,6 +309,62 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#6B7280',
   },
+  searchContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    gap: 12,
+  },
+  searchBarWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
+  searchingIndicator: {
+    position: 'absolute',
+    right: 12,
+    top: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  searchingText: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '500',
+  },
+  scanButton: {
+    width: 48,
+    height: 48,
+    backgroundColor: '#DC2626',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  scanButtonActive: {
+    backgroundColor: '#B91C1C',
+  },
+  scanButtonPulse: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    backgroundColor: 'rgba(220, 38, 38, 0.3)',
+    borderRadius: 12,
+    opacity: 0.7,
+  },
   categoryContainer: {
     paddingVertical: 16,
     backgroundColor: '#FFFFFF',
@@ -249,22 +378,50 @@ const styles = StyleSheet.create({
   categoryFilter: {
     backgroundColor: '#F3F4F6',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    position: 'relative',
+    overflow: 'hidden',
   },
   categoryFilterActive: {
     backgroundColor: '#DC2626',
     borderColor: '#DC2626',
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  categoryFilterIndicator: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 2,
   },
   categoryFilterText: {
     fontSize: 12,
     color: '#6B7280',
     fontWeight: '600',
+    flex: 1,
   },
   categoryFilterTextActive: {
     color: '#FFFFFF',
+  },
+  categoryFilterCheck: {
+    width: 16,
+    height: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   productsList: {
     padding: 16,
@@ -272,61 +429,111 @@ const styles = StyleSheet.create({
   },
   productCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
+    marginBottom: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
   },
   productContent: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    gap: 16,
   },
   productImageContainer: {
     width: 80,
     height: 80,
     backgroundColor: '#F3F4F6',
-    borderRadius: 8,
+    borderRadius: 12,
     overflow: 'hidden',
     flexShrink: 0,
+    position: 'relative',
   },
   productImage: {
     width: '100%',
     height: '100%',
   },
+  imageOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+  },
+  productImagePlaceholder: {
+    width: 80,
+    height: 80,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#E5E7EB',
+    borderStyle: 'dashed',
+  },
   productInfo: {
     flex: 1,
     minWidth: 0,
   },
-  productInfoFull: {
-    flex: 1,
-  },
   productHeader: {
-    marginBottom: 12,
-  },
-  productName: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#111827',
     marginBottom: 8,
   },
-  productDetails: {
-    gap: 4,
+  productName: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#111827',
+    marginBottom: 6,
+    lineHeight: 22,
   },
-  productVariants: {
-    fontSize: 14,
+  productStats: {
+    marginBottom: 8,
+  },
+  statItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  statIcon: {
+    width: 20,
+    height: 20,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  statText: {
+    fontSize: 13,
     color: '#059669',
     fontWeight: '600',
   },
+  productMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   productCreator: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#6B7280',
+    fontWeight: '500',
   },
   productDate: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#9CA3AF',
+  },
+  productArrow: {
+    width: 32,
+    height: 32,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
   },
   footerLoader: {
     alignItems: 'center',
